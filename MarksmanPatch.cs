@@ -4,7 +4,9 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using ProjectTower.character;
 using ProjectTower.hud;
+using ProjectTower.particles;
 using ProjectTower.player;
+using ProjectTower.texturesheet;
 
 namespace SaS1Marksman
 {
@@ -29,8 +31,9 @@ namespace SaS1Marksman
                     alpha <= 0f || scale <= 0f)
                     return;
 
-                if (SaS1Marksman.HideInMenus != null && SaS1Marksman.HideInMenus.Value &&
-                    IsOverlayMenuOpen(p))
+                // The shared DrawItem overload is also used by HUD consumables, pickup messages
+                // and upgrade previews. Ranks belong on the open inventory and equipment icons.
+                if (p?.playerInv == null || !p.playerInv.active)
                     return;
 
                 var rank = loot.upgrade;
@@ -43,15 +46,35 @@ namespace SaS1Marksman
                 if (size <= 0f)
                     return;
 
-                Buffer.Length = 0;
-                if (SaS1Marksman.RankStyle != null && SaS1Marksman.RankStyle.Value == "Roman" &&
-                    rank > 0 && rank <= 10)
-                    Buffer.Append(Roman[rank]);
-                else
-                    Buffer.Append(rank);
+                var shadowPosition = new Vector2(loc.X + 34f * drawScale, loc.Y + 22f * drawScale);
+                var position = new Vector2(loc.X + 38f * drawScale, loc.Y + 22f * drawScale);
+                var color = GetColor(alpha);
 
-                var position = new Vector2(loc.X + 40f * drawScale, loc.Y + 42f * drawScale);
-                Text.DrawText(Buffer, position, GetColor(alpha), size, 2, p, 1);
+                // Same drop shadow the game draws behind an item stack counter.
+                Textures.tex[ParticleManager.spritesTexIdx].Draw(
+                    shadowPosition,
+                    0,
+                    drawScale * new Vector2(1.2f, 0.8f),
+                    0f,
+                    0f,
+                    0f,
+                    0f,
+                    0.65f * alpha);
+
+                bool roman = SaS1Marksman.RankStyle != null &&
+                             SaS1Marksman.RankStyle.Value == "Roman" &&
+                             rank > 0 && rank <= 10;
+                if (roman)
+                {
+                    Buffer.Length = 0;
+                    Buffer.Append(Roman[rank]);
+                    Text.DrawText(Buffer, position, color, size, 2, p, 1);
+                }
+                else
+                {
+                    // Same glyph path and size as the game's stack counter.
+                    Text.DrawScore(rank, position, color, size, 2);
+                }
             }
             catch
             {
@@ -59,33 +82,14 @@ namespace SaS1Marksman
             }
         }
 
-        private static bool IsOverlayMenuOpen(Player p)
-        {
-            var mgr = p?.menuMgr;
-            if (mgr?.menuLevel == null)
-                return false;
-
-            var index = mgr.curLev;
-            if (index < 0 || index >= mgr.menuLevel.Length)
-                return false;
-
-            var level = mgr.menuLevel[index];
-            return level != null && level.GetType().Assembly != typeof(Player).Assembly;
-        }
-
         private static Color GetColor(float alpha)
         {
-            return SaS1Marksman.RankColorEntry.Value switch
-            {
-                RankColor.White => new Color(1f, 1f, 1f, alpha),
-                RankColor.Gold => new Color(1f, 0.85f, 0.3f, alpha),
-                RankColor.Yellow => new Color(1f, 1f, 0.3f, alpha),
-                RankColor.Red => new Color(1f, 0.35f, 0.35f, alpha),
-                RankColor.Cyan => new Color(0.4f, 1f, 1f, alpha),
-                RankColor.Green => new Color(0.4f, 1f, 0.4f, alpha),
-                RankColor.Magenta => new Color(1f, 0.4f, 1f, alpha),
-                _ => new Color(1f, 1f, 1f, alpha)
-            };
+            if (SaS1Marksman.RankColorEntry == null ||
+                !SaS1Marksman.TryParseColor(SaS1Marksman.RankColorEntry.Value, out Color color))
+                color = new Color(1f, 0.85f, 0.3f, 1f);
+
+            return new Color(color.R / 255f, color.G / 255f, color.B / 255f,
+                color.A / 255f * alpha);
         }
     }
 }
